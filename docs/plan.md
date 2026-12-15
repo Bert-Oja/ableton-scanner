@@ -76,7 +76,8 @@ the `.als` extension.
 ### Phase 1 — parser (`als-core`) — DONE
 - Single-pass scan over the inflated XML; no DOM; 64 MiB cap on inflated bytes;
   gzip magic detection with plain-XML fallback; entity decoding in names.
-- Track names include `ReturnTrack` entries (they are children of `LiveSet/Tracks`).
+- Track names are `AudioTrack`, `MidiTrack` and `GroupTrack` only; `ReturnTrack`
+  entries are excluded (decided after seeing a real set with 4 returns).
 - Tests: 13 unit tests (synthetic Live 11/12 documents, edge cases) plus
   `pistolet_real_fixture_if_present` (skips when the git-ignored fixture is absent).
 - Measured: 6.8 ms for a 138 KB / 3.4 MB-XML real Live 12.1 set (release build).
@@ -84,7 +85,7 @@ the `.als` extension.
 ### Phase 2 — handler DLL (`als-handler`)
 - COM object, property store, capabilities, cache; `cargo build --release`.
 
-### Phase 3 — properties, schema, installer
+### Phase 3 — properties, schema, installer — DONE
 - `ableton.propdesc` for `Ableton.TrackNames` (multi-value string, displayable,
   `canShowInShell`, indexable); `PSRegisterPropertySchema` on install, unregister on uninstall.
 - Registration: CLSID key with `InProcServer32` (`ThreadingModel=Apartment`),
@@ -93,6 +94,11 @@ the `.als` extension.
   - `PreviewDetails = prop:System.ItemNameDisplay;System.Size;System.DateModified;System.Music.BeatsPerMinute;Ableton.TrackNames`
   - `InfoTip = prop:System.Music.BeatsPerMinute;Ableton.TrackNames`
 - `SHChangeNotify(SHCNE_ASSOCCHANGED)` at the end of install.
+- Scripts: `install/install.ps1` (stops handler hosts, unregisters a copy from a
+  different path, copies to `%ProgramFiles%\ableton-scanner`, `regsvr32`,
+  restarts Explorer) and `install/uninstall.ps1` (unregisters whichever DLL the
+  CLSID points at, removes the install dir). Both verified: install → verify →
+  uninstall (no keys/schema/dir left) → install.
 
 ### Phase 4 — end-to-end verification
 - `tools/Get-ALSProperties.ps1`: calls `SHGetPropertyStoreFromParsingName` on a test

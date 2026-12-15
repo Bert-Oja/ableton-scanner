@@ -247,17 +247,25 @@ pub fn unregister() -> Result<()> {
     // 1. Restore any old handler / remove our registration for each extension.
     for ext in EXTENSIONS {
         let ext_path = format!("{}{}", HANDLER_BASE, ext);
-        if let Ok(hk) = open_key(HKEY_LOCAL_MACHINE, &ext_path, KEY_READ | KEY_WRITE) {
-            if let Ok(old) = get_string(hk, Some("OldHandler")) {
+        let old = open_key(HKEY_LOCAL_MACHINE, &ext_path, KEY_READ | KEY_WRITE)
+            .ok()
+            .map(|hk| {
+                let old = get_string(hk, Some("OldHandler")).unwrap_or_default();
                 if !old.is_empty() {
                     let _ = set_string(hk, None, &old);
                     delete_value(hk, "OldHandler");
-                } else {
-                    let _ = set_string(hk, None, "");
                 }
-            }
+                unsafe {
+                    let _ = RegCloseKey(hk);
+                }
+                old
+            })
+            .unwrap_or_default();
+        if old.is_empty() {
+            // Nothing to restore: remove the key we created.
+            let w = wide(&ext_path);
             unsafe {
-                let _ = RegCloseKey(hk);
+                let _ = RegDeleteTreeW(HKEY_LOCAL_MACHINE, PCWSTR(w.as_ptr()));
             }
         }
     }
@@ -268,7 +276,8 @@ pub fn unregister() -> Result<()> {
         let _ = RegDeleteTreeW(HKEY_CLASSES_ROOT, PCWSTR(w.as_ptr()));
     }
 
-    // 3. Remove the property lists we added.
+    // 3. Remove the property lists we added, then the key itself if it is now
+    //    empty (RegDeleteKeyW leaves it alone if other values/subkeys exist).
     for ext in EXTENSIONS {
         let sfa_path = format!(r"SystemFileAssociations\{ext}");
         if let Ok(hk) = open_key(HKEY_CLASSES_ROOT, &sfa_path, KEY_READ | KEY_WRITE) {
@@ -276,6 +285,10 @@ pub fn unregister() -> Result<()> {
             delete_value(hk, "InfoTip");
             unsafe {
                 let _ = RegCloseKey(hk);
+            }
+            let w = wide(&sfa_path);
+            unsafe {
+                let _ = RegDeleteKeyW(HKEY_CLASSES_ROOT, PCWSTR(w.as_ptr()));
             }
         }
     }

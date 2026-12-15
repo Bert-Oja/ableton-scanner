@@ -6,9 +6,9 @@
 //! * the set BPM — `<Tempo><Manual Value="…"/>` inside the main track's mixer
 //!   (`LiveSet/MainTrack/DeviceChain/Mixer` in Live 12,
 //!   `LiveSet/MasterTrack/DeviceChain/Mixer` in Live 11 and earlier);
-//! * the user track names — direct children of `LiveSet/Tracks`
-//!   (`AudioTrack`, `MidiTrack`, `GroupTrack`, `ReturnTrack`), each with a
-//!   `Name/EffectiveName@Value` (falling back to `Name/UserName@Value`).
+//! * the user track names — direct children of `LiveSet/Tracks` that are
+//!   `AudioTrack`, `MidiTrack` or `GroupTrack` (return tracks are excluded),
+//!   each with a `Name/EffectiveName@Value` (falling back to `Name/UserName@Value`).
 //!
 //! The scan is a single pass over the XML bytes with a small element-name
 //! stack; no DOM is built. Malformed input yields empty metadata — the parser
@@ -88,7 +88,8 @@ struct TrackAccum<'a> {
 }
 
 fn is_track_tag(name: &[u8]) -> bool {
-    matches!(name, b"AudioTrack" | b"MidiTrack" | b"GroupTrack" | b"ReturnTrack")
+    // ReturnTrack is deliberately excluded: only the visible track list.
+    matches!(name, b"AudioTrack" | b"MidiTrack" | b"GroupTrack")
 }
 
 fn is_clip_or_scene_tag(name: &[u8]) -> bool {
@@ -483,7 +484,7 @@ mod tests {
     }
 
     /// Live 12-shaped document: MainTrack tempo, scenes with their own Tempo
-    /// element, all four track tags, entities, self-closing tags.
+    /// element, audio/midi/group/return track tags, entities, self-closing tags.
     fn live12_xml() -> String {
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <Ableton MajorVersion="5" MinorVersion="12.0_12120" Creator="Ableton Live 12.1.10">
@@ -528,17 +529,25 @@ mod tests {
     fn live12_gzip_full() {
         let meta = parse_als(&gz(&live12_xml()));
         assert_eq!(meta.bpm, Some(73.0));
-        assert_eq!(
-            meta.track_names,
-            vec!["Sample", "Bass & Drums", "Group <A>", "A-Reverb"]
-        );
+        assert_eq!(meta.track_names, vec!["Sample", "Bass & Drums", "Group <A>"]);
     }
 
     #[test]
     fn live12_plain_xml_is_accepted() {
         let meta = parse_als(live12_xml().as_bytes());
         assert_eq!(meta.bpm, Some(73.0));
-        assert_eq!(meta.track_names.len(), 4);
+        assert_eq!(meta.track_names.len(), 3);
+    }
+
+    #[test]
+    fn return_tracks_are_excluded() {
+        let xml = r#"<Ableton><LiveSet><Tracks>
+   <MidiTrack Id="1"><Name><EffectiveName Value="A" /></Name></MidiTrack>
+   <ReturnTrack Id="2"><Name><EffectiveName Value="Reverb Return" /></Name></ReturnTrack>
+   <AudioTrack Id="3"><Name><EffectiveName Value="B" /></Name></AudioTrack>
+  </Tracks></LiveSet></Ableton>"#;
+        let meta = parse_als(&gz(xml));
+        assert_eq!(meta.track_names, vec!["A", "B"]);
     }
 
     #[test]
@@ -670,10 +679,6 @@ mod tests {
                 "3-Isley Brothers - Footsteps In The Dark",
                 "SAMPLE BUSS",
                 "DRUMBUSS",
-                "A-Same Room",
-                "B-Dark Tape Slapback",
-                "C-Throw Delay",
-                "D-Parallel Squash",
             ]
         );
     }
