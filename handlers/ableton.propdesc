@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://schemas.microsoft.com/windows/2006/propertydescription"
+        schemaVersion="1.0">
+
+  <propertyDescriptionList publisher="Ableton" product="AbletonLiveSet">
+
+    <!-- Ableton.TrackNames  {9EEA8E2D-845F-425E-B72F-3C097B330F51} pid 2 -->
+    <propertyDescription
+        name="Ableton.TrackNames"
+        formatID="{9EEA8E2D-845F-425E-B72F-3C097B330F51}"
+        propID="2">
+      <searchInfo inInvertedIndex="true" isColumn="true" />
+      <typeInfo type="String" multipleValues="true" isViewable="true" />
+      <labelInfo label="Track names" />
+      <displayInfo defaultColumnWidth="40">
+        <stringFormat formatAs="General" />
+      </displayInfo>
+    </propertyDescription>
+
+  </propertyDescriptionList>
+</schema>
