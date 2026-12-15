@@ -3,7 +3,7 @@
 #
 # Usage:
 #   .\Get-ALSProperties.ps1 -Path "C:\path\to\set.als"
-#   .\Get-ALSProperties.ps1 -Path "...\set.als" -ExpectBpm 128 -ExpectTracks "Drums","Bass"
+#   .\Get-ALSProperties.ps1 -Path "...\set.als" -ExpectBpm 128 -ExpectTracks "Drums;Bass;Lead"
 #
 # Exit codes: 0 = ok (and matches expectations if given), 1 = expectation failed,
 #             2 = item not found.
@@ -12,7 +12,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Path,
     [string]$ExpectBpm,
-    [string[]]$ExpectTracks
+    [string]$ExpectTracks   # semicolon-separated
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,11 +41,10 @@ if ($PSBoundParameters.ContainsKey('ExpectBpm') -and "$bpm" -ne "$ExpectBpm") {
     Write-Error "BPM mismatch: expected [$ExpectBpm], got [$bpm]"
     exit 1
 }
-if ($ExpectTracks) {
+if ($PSBoundParameters.ContainsKey('ExpectTracks')) {
     $joined = $tracks -join ';'
-    $expected = $ExpectTracks -join ';'
-    if ($joined -ne $expected) {
-        Write-Error "Track names mismatch: expected [$expected], got [$joined]"
+    if ($joined -ne $ExpectTracks) {
+        Write-Error "Track names mismatch: expected [$ExpectTracks], got [$joined]"
         exit 1
     }
 }
