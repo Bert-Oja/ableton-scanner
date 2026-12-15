@@ -37,7 +37,7 @@ $tracks = @($item.ExtendedProperty('Ableton.TrackNames'))
 Write-Output "System.Music.BeatsPerMinute = [$bpm]"
 Write-Output "Ableton.TrackNames          = [$($tracks -join '; ')]"
 
-if ($ExpectBpm -ne $null -and "$bpm" -ne "$ExpectBpm") {
+if ($PSBoundParameters.ContainsKey('ExpectBpm') -and "$bpm" -ne "$ExpectBpm") {
     Write-Error "BPM mismatch: expected [$ExpectBpm], got [$bpm]"
     exit 1
 }
