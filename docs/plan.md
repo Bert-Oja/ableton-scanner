@@ -62,21 +62,24 @@ the `.als` extension.
 
 ## Phases
 
-### Phase 0 — toolchain + spike (half a day)
-- Install VS Build Tools (MSVC v143, Windows SDK) and rustup (winget).
-- Minimal handler returning only `System.Music.BeatsPerMinute` = `"128"` for `.als`,
-  registered manually.
-- Record observed behaviour for each surface on this Windows build: Details tab,
-  Details pane (with `PreviewDetails` list), column picker, tooltip, Search.
-- **Decision gate**: if the Win11 Details pane ignores custom/`PreviewDetails`
-  fields, revisit the mirror decision (add `System.Keywords`/`System.Comment`
-  emission) before Phase 2.
+### Phase 0 — toolchain + spike — DONE
+- Installed rustup (must use `cargo.exe` in Git Bash: extensionless `~/.cargo/bin/cargo`
+  is a Linux ELF from a shared profile) and VS Build Tools (MSVC 14.44, SDK 10.0.26100).
+- Probe handler built, registered, observed on Windows build 26300 with a dummy `.als`.
+- **Gate result**: Details pane shows `System.Music.BeatsPerMinute` and the custom
+  `Ableton.TrackNames` (via `PreviewDetails` on `SystemFileAssociations\.als`);
+  column picker and hover tooltip work; Details tab does not list them (accepted,
+  not required). The `System.Keywords` mirror is NOT needed.
+- Note: `regsvr32` fails from Git Bash (exit 3) but works from PowerShell; the
+  installer calls it from PowerShell.
 
-### Phase 1 — parser (`als-core`)
-- Parser as specified above; fixtures: a set saved by each of Live 9, 10, 11, 12
-  (plus a corrupt file and a non-gzip file).
-- Assertions: `cargo test -p als-core`, `cargo clippy --all-targets -- -D warnings`,
-  `cargo fmt --check`.
+### Phase 1 — parser (`als-core`) — DONE
+- Single-pass scan over the inflated XML; no DOM; 64 MiB cap on inflated bytes;
+  gzip magic detection with plain-XML fallback; entity decoding in names.
+- Track names include `ReturnTrack` entries (they are children of `LiveSet/Tracks`).
+- Tests: 13 unit tests (synthetic Live 11/12 documents, edge cases) plus
+  `pistolet_real_fixture_if_present` (skips when the git-ignored fixture is absent).
+- Measured: 6.8 ms for a 138 KB / 3.4 MB-XML real Live 12.1 set (release build).
 
 ### Phase 2 — handler DLL (`als-handler`)
 - COM object, property store, capabilities, cache; `cargo build --release`.

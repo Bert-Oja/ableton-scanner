@@ -101,11 +101,63 @@ impl AlsPropertyHandler {
     }
 }
 
+/// Largest `.als` input we are willing to buffer (compressed). Real sets are a
+/// few hundred KB to a few MB; anything larger is not something we parse.
+const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
+
+/// Read the whole stream into memory, bounded by `limit`.
+fn read_stream_all(stream: &IStream, limit: usize) -> Option<Vec<u8>> {
+    unsafe {
+        // The stream should be fresh, but be defensive about position.
+        let _ = stream.Seek(0, STREAM_SEEK_SET, None);
+        let mut out = Vec::new();
+        let mut buf = [0u8; 64 * 1024];
+        loop {
+            let mut read: u32 = 0;
+            let hr = stream.Read(
+                buf.as_mut_ptr() as *mut core::ffi::c_void,
+                buf.len() as u32,
+                Some(&mut read),
+            );
+            hr.ok().ok()?;
+            if read == 0 {
+                break;
+            }
+            out.extend_from_slice(&buf[..read as usize]);
+            if out.len() > limit {
+                return None;
+            }
+        }
+        Some(out)
+    }
+}
+
+fn read_file_limited(path: &str, limit: usize) -> Option<Vec<u8>> {
+    let meta = std::fs::metadata(path).ok()?;
+    if meta.len() > limit as u64 {
+        return None;
+    }
+    let data = std::fs::read(path).ok()?;
+    if data.len() > limit {
+        return None;
+    }
+    Some(data)
+}
+
 /// Extract the metadata from whatever source we were initialised with.
-/// Phase 0: placeholder values; Phase 1 wires `als_core::parse` in here.
+/// Any I/O or parse failure means "no properties", never an error.
 fn parse_source(state: &mut HandlerState) -> als_core::AlsMeta {
-    let _ = (&state.stream, &state.path);
-    als_core::stub_meta()
+    let bytes = if let Some(stream) = state.stream.as_ref() {
+        read_stream_all(stream, MAX_INPUT_BYTES)
+    } else if let Some(path) = state.path.as_deref() {
+        read_file_limited(path, MAX_INPUT_BYTES)
+    } else {
+        None
+    };
+    match bytes {
+        Some(data) => als_core::parse_als(&data),
+        None => als_core::AlsMeta::default(),
+    }
 }
 
 fn ensure_loaded(state: &mut HandlerState) {
