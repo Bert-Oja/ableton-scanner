@@ -62,26 +62,30 @@ the `.als` extension.
 
 ## Phases
 
-### Phase 0 — toolchain + spike (half a day)
-- Install VS Build Tools (MSVC v143, Windows SDK) and rustup (winget).
-- Minimal handler returning only `System.Music.BeatsPerMinute` = `"128"` for `.als`,
-  registered manually.
-- Record observed behaviour for each surface on this Windows build: Details tab,
-  Details pane (with `PreviewDetails` list), column picker, tooltip, Search.
-- **Decision gate**: if the Win11 Details pane ignores custom/`PreviewDetails`
-  fields, revisit the mirror decision (add `System.Keywords`/`System.Comment`
-  emission) before Phase 2.
+### Phase 0 — toolchain + spike — DONE
+- Installed rustup (must use `cargo.exe` in Git Bash: extensionless `~/.cargo/bin/cargo`
+  is a Linux ELF from a shared profile) and VS Build Tools (MSVC 14.44, SDK 10.0.26100).
+- Probe handler built, registered, observed on Windows build 26300 with a dummy `.als`.
+- **Gate result**: Details pane shows `System.Music.BeatsPerMinute` and the custom
+  `Ableton.TrackNames` (via `PreviewDetails` on `SystemFileAssociations\.als`);
+  column picker and hover tooltip work; Details tab does not list them (accepted,
+  not required). The `System.Keywords` mirror is NOT needed.
+- Note: `regsvr32` fails from Git Bash (exit 3) but works from PowerShell; the
+  installer calls it from PowerShell.
 
-### Phase 1 — parser (`als-core`)
-- Parser as specified above; fixtures: a set saved by each of Live 9, 10, 11, 12
-  (plus a corrupt file and a non-gzip file).
-- Assertions: `cargo test -p als-core`, `cargo clippy --all-targets -- -D warnings`,
-  `cargo fmt --check`.
+### Phase 1 — parser (`als-core`) — DONE
+- Single-pass scan over the inflated XML; no DOM; 64 MiB cap on inflated bytes;
+  gzip magic detection with plain-XML fallback; entity decoding in names.
+- Track names are `AudioTrack`, `MidiTrack` and `GroupTrack` only; `ReturnTrack`
+  entries are excluded (decided after seeing a real set with 4 returns).
+- Tests: 13 unit tests (synthetic Live 11/12 documents, edge cases) plus
+  `pistolet_real_fixture_if_present` (skips when the git-ignored fixture is absent).
+- Measured: 6.8 ms for a 138 KB / 3.4 MB-XML real Live 12.1 set (release build).
 
 ### Phase 2 — handler DLL (`als-handler`)
 - COM object, property store, capabilities, cache; `cargo build --release`.
 
-### Phase 3 — properties, schema, installer
+### Phase 3 — properties, schema, installer — DONE
 - `ableton.propdesc` for `Ableton.TrackNames` (multi-value string, displayable,
   `canShowInShell`, indexable); `PSRegisterPropertySchema` on install, unregister on uninstall.
 - Registration: CLSID key with `InProcServer32` (`ThreadingModel=Apartment`),
@@ -90,12 +94,40 @@ the `.als` extension.
   - `PreviewDetails = prop:System.ItemNameDisplay;System.Size;System.DateModified;System.Music.BeatsPerMinute;Ableton.TrackNames`
   - `InfoTip = prop:System.Music.BeatsPerMinute;Ableton.TrackNames`
 - `SHChangeNotify(SHCNE_ASSOCCHANGED)` at the end of install.
+- Scripts: `install/install.ps1` (stops handler hosts, unregisters a copy from a
+  different path, copies to `%ProgramFiles%\ableton-scanner`, `regsvr32`,
+  restarts Explorer) and `install/uninstall.ps1` (unregisters whichever DLL the
+  CLSID points at, removes the install dir). Both verified: install → verify →
+  uninstall (no keys/schema/dir left) → install.
 
-### Phase 4 — end-to-end verification
-- `tools/Get-ALSProperties.ps1`: calls `SHGetPropertyStoreFromParsingName` on a test
-  `.als` and prints both property values; exit 0 only if both match the fixture.
-- Registry assertion script; uninstall leaves no keys/schema behind.
-- Latency check: parse time per file on a folder of real sets.
+### Phase 4 — end-to-end verification — DONE
+- `tools/Verify-Handler.ps1`: asserts registry state (PropertyHandlers\.als,
+  InprocServer32 path + ThreadingModel, schema, PreviewDetails/InfoTip), shell
+  property values on `Pistolet.als`, and the Windows Search index
+  (`SYSTEMINDEX` query for a copy in Documents). 11/11 checks pass.
+- `tools/Get-ALSProperties.ps1`: reads both properties for one file through the
+  shell property system.
+- Latency: 6.8 ms per real set (release build, 138 KB gzip / 3.4 MB XML).
+- Uninstall leaves no handler keys, schema entry or install directory.
+
+### Windows Search indexing — DONE
+- Works out of the box once the handler is registered: the indexer invokes the
+  property handler (out-of-process) and stores `System.Music.BeatsPerMinute` and
+  `Ableton.TrackNames` in `SYSTEMINDEX`. Verified: `SELECT … FROM SYSTEMINDEX`
+  returns 73 and the five track names for a copy of `Pistolet.als`.
+- `DllRegisterServer` (`ensure_search_indexing`) makes sure `.als` exists under
+  `HKCR` (created bare if missing, e.g. a machine without Live installed) and
+  removes any `.als` entry from the indexer's exclusion list
+  (`HKLM\SOFTWARE\Microsoft\Windows Search\Gather\Windows\SystemIndex\Extensions\ExtensionList`).
+- `install.ps1` restarts the `WSearch` service so the indexer re-crawls.
+- Only locations that are in the index are searchable: this machine indexes the
+  whole C: drive, so sets on F:/H: are not found in Explorer search until those
+  folders are added in Indexing Options → Modify (or the index scope is changed).
+- Everything 1.5 (voidtools) also reads properties through the Windows Property
+  System: add the `Beats per minute` / `Track names` columns via *Add Column… →
+  Show advanced properties*, optionally index the property (Options → Properties)
+  for instant search/sort across all NTFS drives. Everything 1.4 has no property
+  support.
 
 ## Risks
 

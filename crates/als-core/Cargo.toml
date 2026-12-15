@@ -1,0 +1,9 @@
+[package]
+name = "als-core"
+description = "Parser for Ableton Live Set (.als) metadata: set BPM and track names"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+flate2 = "1"
