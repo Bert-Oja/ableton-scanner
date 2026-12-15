@@ -1,0 +1,19 @@
+# Rust
+/target
+**/target
+Cargo.lock.bak
+
+# Local test fixtures (real .als files may be large / personal)
+tests/fixtures/*.als
+!tests/fixtures/README.md
+
+# Build outputs & install artifacts
+*.dll
+*.pdb
+dist/
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
