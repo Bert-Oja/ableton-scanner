@@ -25,6 +25,11 @@ const HANDLER_BASE: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\PropertySystem\PropertyHandlers\";
 const PROPERTY_SCHEMA_FILE: &str = "ableton.propdesc";
 
+/// Windows Search's per-extension exclusion list: a value here means the
+/// extension is UNCHECKED in Indexing Options -> Advanced -> File Types.
+const SEARCH_EXTENSION_LIST: &str =
+    r"SOFTWARE\Microsoft\Windows Search\Gather\Windows\SystemIndex\Extensions\ExtensionList";
+
 /// File extensions covered by this handler.
 const EXTENSIONS: &[&str] = &[".als"];
 
@@ -229,8 +234,38 @@ pub fn register() -> Result<()> {
         }
     }
 
+    // 6. Windows Search: make the extension visible to the indexer's file-type
+    //    list (the indexer only knows extensions that exist under HKCR) and make
+    //    sure it is not sitting in the unchecked list. With the property handler
+    //    registered, the indexer crawls "properties only" and stores the values.
+    ensure_search_indexing();
+
     notify_shell();
     Ok(())
+}
+
+/// Best effort; never fails registration.
+fn ensure_search_indexing() {
+    for ext in EXTENSIONS {
+        // Create the bare extension key only when it does not exist (Ableton
+        // normally owns it and its default value / ProgID must not be touched).
+        if open_key(HKEY_CLASSES_ROOT, ext, KEY_READ).is_err() {
+            if let Ok(hk) = create_key(HKEY_CLASSES_ROOT, ext, KEY_WRITE) {
+                unsafe {
+                    let _ = RegCloseKey(hk);
+                }
+            }
+        }
+        // Drop any "unchecked" marker for the extension.
+        if let Ok(hk) = open_key(HKEY_LOCAL_MACHINE, SEARCH_EXTENSION_LIST, KEY_READ | KEY_WRITE) {
+            for name in [ext, ext.trim_start_matches('.')] {
+                delete_value(hk, name);
+            }
+            unsafe {
+                let _ = RegCloseKey(hk);
+            }
+        }
+    }
 }
 
 pub fn unregister() -> Result<()> {

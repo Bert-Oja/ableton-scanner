@@ -100,11 +100,34 @@ the `.als` extension.
   CLSID points at, removes the install dir). Both verified: install → verify →
   uninstall (no keys/schema/dir left) → install.
 
-### Phase 4 — end-to-end verification
-- `tools/Get-ALSProperties.ps1`: calls `SHGetPropertyStoreFromParsingName` on a test
-  `.als` and prints both property values; exit 0 only if both match the fixture.
-- Registry assertion script; uninstall leaves no keys/schema behind.
-- Latency check: parse time per file on a folder of real sets.
+### Phase 4 — end-to-end verification — DONE
+- `tools/Verify-Handler.ps1`: asserts registry state (PropertyHandlers\.als,
+  InprocServer32 path + ThreadingModel, schema, PreviewDetails/InfoTip), shell
+  property values on `Pistolet.als`, and the Windows Search index
+  (`SYSTEMINDEX` query for a copy in Documents). 11/11 checks pass.
+- `tools/Get-ALSProperties.ps1`: reads both properties for one file through the
+  shell property system.
+- Latency: 6.8 ms per real set (release build, 138 KB gzip / 3.4 MB XML).
+- Uninstall leaves no handler keys, schema entry or install directory.
+
+### Windows Search indexing — DONE
+- Works out of the box once the handler is registered: the indexer invokes the
+  property handler (out-of-process) and stores `System.Music.BeatsPerMinute` and
+  `Ableton.TrackNames` in `SYSTEMINDEX`. Verified: `SELECT … FROM SYSTEMINDEX`
+  returns 73 and the five track names for a copy of `Pistolet.als`.
+- `DllRegisterServer` (`ensure_search_indexing`) makes sure `.als` exists under
+  `HKCR` (created bare if missing, e.g. a machine without Live installed) and
+  removes any `.als` entry from the indexer's exclusion list
+  (`HKLM\SOFTWARE\Microsoft\Windows Search\Gather\Windows\SystemIndex\Extensions\ExtensionList`).
+- `install.ps1` restarts the `WSearch` service so the indexer re-crawls.
+- Only locations that are in the index are searchable: this machine indexes the
+  whole C: drive, so sets on F:/H: are not found in Explorer search until those
+  folders are added in Indexing Options → Modify (or the index scope is changed).
+- Everything 1.5 (voidtools) also reads properties through the Windows Property
+  System: add the `Beats per minute` / `Track names` columns via *Add Column… →
+  Show advanced properties*, optionally index the property (Options → Properties)
+  for instant search/sort across all NTFS drives. Everything 1.4 has no property
+  support.
 
 ## Risks
 

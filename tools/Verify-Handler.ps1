@@ -9,13 +9,18 @@
 #   5. Behaviour: reads a real fixture through the shell property system
 #      (tests\fixtures\Pistolet.als, when present) and compares with the
 #      expected BPM and track names
+#   6. Windows Search: copies the fixture into an indexed location (Documents),
+#      waits for the indexer to crawl it and queries SYSTEMINDEX for the BPM and
+#      track names (skip with -SkipSearch)
 #
 # Exit code: 0 = all checks passed, 1 = at least one failed.
 #
 # Usage:  .\Verify-Handler.ps1
 
 [CmdletBinding()]
-param()
+param(
+    [switch]$SkipSearch
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -102,6 +107,67 @@ if (Test-Path -LiteralPath $Fixture) {
     Check 'Pistolet.als track names' ($joined -eq $expected) "got [$joined]"
 } else {
     Write-Output "SKIP  Pistolet.als behaviour check (fixture not present)"
+}
+
+# 6. Windows Search index
+if (-not $SkipSearch -and (Test-Path -LiteralPath $Fixture)) {
+    $fixturePath = (Resolve-Path -LiteralPath $Fixture).Path
+    $indexDir    = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ableton-scanner-index-test'
+    $indexFile   = Join-Path $indexDir 'Pistolet.als'
+    New-Item -ItemType Directory -Path $indexDir -Force | Out-Null
+    Copy-Item -LiteralPath $fixturePath -Destination $indexFile -Force
+    (Get-Item -LiteralPath $indexFile).LastWriteTime = Get-Date
+
+    $conn = $null
+    try {
+        $conn = New-Object System.Data.OleDb.OleDbConnection
+        $conn.ConnectionString = "Provider=Search.CollatorDSO;Extended Properties='Application=Windows';"
+        $conn.Open()
+    } catch {
+        Check 'Windows Search SYSTEMINDEX query' $false $_.Exception.Message
+        $conn = $null
+    }
+
+    if ($conn) {
+        $sqlPath = $indexFile.Replace("'", "''")
+        $found = $false
+        $bpmIdx = $null
+        $tracksIdx = $null
+        $deadline = (Get-Date).AddSeconds(90)
+        while (-not $found -and (Get-Date) -lt $deadline) {
+            $cmd = $conn.CreateCommand()
+            $cmd.CommandText = "SELECT System.Music.BeatsPerMinute, Ableton.TrackNames FROM SYSTEMINDEX WHERE System.ItemPathDisplay = '$sqlPath'"
+            $r = $cmd.ExecuteReader()
+            if ($r.Read()) {
+                $found = $true
+                $bpmIdx = $r.GetValue(0)
+                $rawTracks = $r.GetValue(1)
+                if ($rawTracks -is [System.Array]) {
+                    $tracksIdx = (@($rawTracks) | ForEach-Object { "$_" }) -join ';'
+                } else {
+                    $tracksIdx = "$rawTracks"
+                }
+            }
+            $r.Close()
+            if (-not $found) { Start-Sleep -Seconds 2 }
+        }
+        $conn.Close()
+
+        $detail = 'not found in SYSTEMINDEX after 90s; is Documents in an indexed location?'
+        if ($found) { $detail = $indexFile }
+        Check 'Windows Search indexed the .als file' $found $detail
+        if ($found) {
+            Check 'Windows Search BPM = 73' ("$bpmIdx" -eq '73') "got [$bpmIdx]"
+            $expectedIdx = 'Sample;Drums;3-Isley Brothers - Footsteps In The Dark;SAMPLE BUSS;DRUMBUSS'
+            Check 'Windows Search track names' ($tracksIdx -eq $expectedIdx) "got [$tracksIdx]"
+        }
+
+        # Clean up the copy so Documents does not keep test junk.
+        Remove-Item -LiteralPath $indexFile -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $indexDir -Force -ErrorAction SilentlyContinue
+    }
+} elseif ($SkipSearch) {
+    Write-Output "SKIP  Windows Search check (-SkipSearch)"
 }
 
 if ($script:failed -gt 0) {

@@ -105,6 +105,11 @@ if ($proc.ExitCode -ne 0) {
     exit $proc.ExitCode
 }
 
+# --- Restart the search service so the indexer re-crawls with the handler ---
+Write-Host "Restarting Windows Search service ..."
+try { Restart-Service -Name WSearch -Force -ErrorAction Stop }
+catch { Write-Warning "Could not restart Windows Search: $($_.Exception.Message)" }
+
 # --- Restart Explorer ---
 Write-Host "Restarting Explorer ..."
 Start-Process explorer.exe
