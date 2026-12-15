@@ -1,3 +1,8 @@
+// COM `_Impl` trait methods are safe fns that receive raw interface pointers
+// from the generated vtable thunks; the `windows` crate guarantees they are
+// valid inside those methods, so the usual clippy lint does not apply.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 pub mod handler;
 pub mod pkeys;
 pub mod registry;
@@ -39,7 +44,7 @@ unsafe extern "system" fn DllGetClassObject(
 
     if *rclsid == CLSID_ALS_HANDLER {
         let factory: IClassFactory = HandlerFactory.into();
-        *ppv = core::mem::transmute(factory);
+        *ppv = Interface::into_raw(factory);
         return S_OK;
     }
 

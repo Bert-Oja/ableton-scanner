@@ -141,7 +141,7 @@ fn get_string(key: HKEY, name: Option<&str>) -> Result<String> {
         if size == 0 {
             return Ok(String::new());
         }
-        let num_u16 = (size as usize + 1) / 2;
+        let num_u16 = (size as usize).div_ceil(2);
         let mut buf = vec![0u16; num_u16];
         RegQueryValueExW(
             key,
